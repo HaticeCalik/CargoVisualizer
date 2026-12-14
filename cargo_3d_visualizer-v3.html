@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D Cargo Securing Studio — CSP-MD-AW</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(15, 23, 42, 0.82);
+    --card: rgba(30, 41, 59, 0.55);
+    --border: rgba(148, 163, 184, 0.16);
+    --accent: #38bdf8;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; height: 100vh; background: radial-gradient(circle at 65% 45%, #111c35 0%, #070b14 100%); color: var(--text); overflow: hidden; }
+  #sidebar {
+    width: 350px; background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-right: 1px solid var(--border); padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; z-index: 10;
+  }
+  .badge { display: inline-block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #38bdf8; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); padding: 3px 8px; border-radius: 99px; margin-bottom: 6px; }
+  h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { font-size: 0.78rem; color: var(--muted); line-height: 1.4; margin-top: 3px; }
+  label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #cbd5e1; display: block; margin-bottom: 6px; }
+  select, button {
+    width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.9); color: var(--text); font-size: 0.84rem; cursor: pointer; transition: all 0.15s ease;
+  }
+  select:hover, button:hover { border-color: var(--accent); background: rgba(30, 41, 59, 0.9); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-play { background: linear-gradient(135deg, #0284c7, #2563eb); border: none; font-weight: 600; }
+  .btn-play:hover { filter: brightness(1.12); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 13px; font-size: 0.82rem; }
+  .metric { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+  .bar-bg { width: 100%; height: 7px; background: rgba(15, 23, 42, 0.8); border-radius: 99px; overflow: hidden; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.06); }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease, background 0.35s ease; }
+  .ok { color: #4ade80; font-weight: 700; }
+  .warn { color: #f87171; font-weight: 700; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; font-size: 0.76rem; margin-top: 6px; }
+  .leg-item { display: flex; align-items: center; gap: 6px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  #canvas-wrap { flex: 1; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #hud-top {
+    position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+  }
+  .pill {
+    background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(10px); padding: 8px 14px; border-radius: 8px;
+    font-size: 0.78rem; border: 1px solid var(--border); line-height: 1.45; color: #cbd5e1;
+  }
+  #tooltip {
+    position: absolute; display: none; pointer-events: none; background: rgba(15, 23, 42, 0.95);
+    border: 1px solid var(--accent); border-radius: 8px; padding: 9px 12px; font-size: 0.78rem;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 20; line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div>
+    <span class="badge">KU Leuven • EJOR 2023</span>
+    <h1>CSP-MD-AW 3D Studio</h1>
+    <p class="sub">Interactive 3D cargo securing, multi-drop unloading &amp; semi-trailer axle load simulation (Çalık et al.).</p>
+  </div>
+
+  <div>
+    <label for="figSelect">Problem Instance &amp; Figure</label>
+    <select id="figSelect">
+      <option value="fig5">Fig. 5: III-P20C4H (Infeasible F1)</option>
+      <option value="fig6" selected>Fig. 6: III-P20C4H (Feasible Optimal)</option>
+      <option value="fig12a">Fig. 12a: IIN-P20C4H2 (Infeasible F1)</option>
+      <option value="fig12b">Fig. 12b: IIN-P20C4H2 (Feasible Optimal)</option>
+      <option value="fig13b">Fig. 13b: NNN-P24C5H (Mixed Sizes Optimal)</option>
+      <option value="fig14a">Fig. 14a: III-P20C4H (Optimal Multi-Drop)</option>
+      <option value="fig14b">Fig. 14b: III-P20C4H (Ignores Multi-Drop)</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="stepSelect">Route Delivery Sequence</label>
+    <select id="stepSelect"></select>
+  </div>
+
+  <div class="btn-row">
+    <button id="btnPlay" class="btn-play">&#9654; Play Route</button>
+    <button id="btnIso">Isometric 3D</button>
+  </div>
+  <div class="btn-row">
+    <button id="btnTop">Top-Down 2D (Paper)</button>
+    <button id="btnSide">Side Axle View</button>
+  </div>
+
+  <div class="card" id="metricsBox"></div>
+
+  <div class="card">
+    <label>Legend &amp; Trailer Hardware</label>
+    <div class="legend">
+      <div class="leg-item"><span class="swatch" style="background:#f43f5e"></span>Customer c1</div>
+      <div class="leg-item"><span class="swatch" style="background:#fb923c"></span>Customer c2</div>
+      <div class="leg-item"><span class="swatch" style="background:#facc15"></span>Customer c3</div>
+      <div class="leg-item"><span class="swatch" style="background:#4ade80"></span>Customer c4</div>
+      <div class="leg-item"><span class="swatch" style="background:#22d3ee"></span>Customer c5</div>
+      <div class="leg-item"><span class="swatch" style="background:rgba(56,189,248,0.5);border:1px solid #38bdf8"></span>Air Cushion</div>
+      <div class="leg-item"><span class="swatch" style="background:#10b981"></span>Blocking Bar</div>
+      <div class="leg-item"><span class="swatch" style="background:#a855f7"></span>Center of Gravity</div>
+    </div>
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <div id="hud-top">
+    <div class="pill"><strong>Controls:</strong> Drag to Orbit &bull; Scroll to Zoom &bull; Hover Pallet for Grid Specs</div>
+    <div class="pill" id="routePill"></div>
+  </div>
+  <div id="tooltip"></div>
+  <canvas id="scene"></canvas>
+</div>
+
+<script>
+const L_MAX = 9.0, S_MAX = 2.4, H_MAX = 2.4;
+const D1 = 1.0, D2 = 5.5, F1_MAX = 12.8, F2_MAX = 21.0;
+
+const COLORS = {
+  c1: { top: '#fb7185', side: '#e11d48', front: '#be123c', text: '#fff' },
+  c2: { top: '#fb923c', side: '#ea580c', front: '#c2410c', text: '#0f172a' },
+  c3: { top: '#fde047', side: '#eab308', front: '#ca8a04', text: '#0f172a' },
+  c4: { top: '#86efac', side: '#22c55e', front: '#15803d', text: '#0f172a' },
+  c5: { top: '#67e8f9', side: '#06b6d4', front: '#0e7490', text: '#0f172a' }
+};
+
+const FIGURES = {
+  fig5: {
+    route: ['0 (Depot)', 'c4', 'c3', 'c2'],
+    bars: [8.0, 6.0, 4.0, 2.0],
+    pallets: [
+      {id:'p18',c:'c1',w:2.4,x:0.0,y:1.2,dx:0.8,dy:1.2},{id:'p15',c:'c1',w:2.4,x:0.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p0',c:'c1',w:2.4,x:0.8,y:1.6,dx:1.2,dy:0.8},{id:'p14',c:'c1',w:2.4,x:0.8,y:0.8,dx:1.2,dy:0.8},{id:'p1',c:'c1',w:2.4,x:0.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p2',c:'c2',w:0.5,x:2.0,y:1.6,dx:1.2,dy:0.8},{id:'p6',c:'c2',w:0.5,x:2.0,y:0.8,dx:1.2,dy:0.8},{id:'p3',c:'c2',w:0.5,x:2.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p5',c:'c2',w:0.5,x:3.2,y:1.2,dx:0.8,dy:1.2},{id:'p4',c:'c2',w:0.5,x:3.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p7',c:'c3',w:0.5,x:4.0,y:1.2,dx:0.8,dy:1.2},{id:'p19',c:'c3',w:0.5,x:4.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p16',c:'c3',w:0.5,x:4.8,y:1.6,dx:1.2,dy:0.8},{id:'p8',c:'c3',w:0.5,x:4.8,y:0.8,dx:1.2,dy:0.8},{id:'p17',c:'c3',w:0.5,x:4.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p9',c:'c4',w:2.4,x:6.0,y:1.6,dx:1.2,dy:0.8},{id:'p11',c:'c4',w:2.4,x:6.0,y:0.8,dx:1.2,dy:0.8},{id:'p10',c:'c4',w:2.4,x:6.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p13',c:'c4',w:2.4,x:7.2,y:1.2,dx:0.8,dy:1.2},{id:'p12',c:'c4',w:2.4,x:7.2,y:0.0,dx:0.8,dy:1.2}
+    ],
+    cushions: [[], [], [], []]
+  },
+  fig6: {
+    route: ['0 (Depot)', 'c4', 'c3', 'c2'],
+    bars: [8.0, 6.0, 4.0, 4.0],
+    pallets: [
+      {id:'p3',c:'c2',w:0.5,x:0.0,y:1.2,dx:0.8,dy:1.2},{id:'p2',c:'c2',w:0.5,x:0.8,y:1.2,dx:0.8,dy:1.2},{id:'p6',c:'c2',w:0.5,x:1.6,y:1.2,dx:0.8,dy:1.2},{id:'p5',c:'c2',w:0.5,x:2.4,y:1.2,dx:0.8,dy:1.2},{id:'p4',c:'c2',w:0.5,x:3.2,y:1.2,dx:0.8,dy:1.2},
+      {id:'p0',c:'c1',w:2.4,x:0.0,y:0.0,dx:0.8,dy:1.2},{id:'p15',c:'c1',w:2.4,x:0.8,y:0.0,dx:0.8,dy:1.2},{id:'p1',c:'c1',w:2.4,x:1.6,y:0.0,dx:0.8,dy:1.2},{id:'p14',c:'c1',w:2.4,x:2.4,y:0.0,dx:0.8,dy:1.2},{id:'p18',c:'c1',w:2.4,x:3.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p8',c:'c3',w:0.5,x:4.0,y:1.6,dx:1.2,dy:0.8},{id:'p16',c:'c3',w:0.5,x:4.0,y:0.8,dx:1.2,dy:0.8},{id:'p7',c:'c3',w:0.5,x:4.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p17',c:'c3',w:0.5,x:5.2,y:1.2,dx:0.8,dy:1.2},{id:'p19',c:'c3',w:0.5,x:5.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p13',c:'c4',w:2.4,x:6.0,y:1.2,dx:0.8,dy:1.2},{id:'p12',c:'c4',w:2.4,x:6.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p11',c:'c4',w:2.4,x:6.8,y:1.6,dx:1.2,dy:0.8},{id:'p10',c:'c4',w:2.4,x:6.8,y:0.8,dx:1.2,dy:0.8},{id:'p9',c:'c4',w:2.4,x:6.8,y:0.0,dx:1.2,dy:0.8}
+    ],
+    cushions: [[], [], [], [{x:0.0, y:1.2, dx:4.0, dy:1.2}]]
+  },
+  fig12a: {
+    route: ['0 (Depot)', 'c4', 'c3', 'c2'],
+    bars: [8.0, 6.0, 4.0, 2.0],
+    pallets: [
+      {id:'p1',c:'c1',w:2.0,x:0.0,y:1.2,dx:0.8,dy:1.2},{id:'p0',c:'c1',w:1.4,x:0.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p18',c:'c1',w:1.45,x:0.8,y:1.6,dx:1.2,dy:0.8},{id:'p14',c:'c1',w:1.9,x:0.8,y:0.8,dx:1.2,dy:0.8},{id:'p15',c:'c1',w:1.6,x:0.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p6',c:'c2',w:0.7,x:2.0,y:1.6,dx:1.2,dy:0.8},{id:'p2',c:'c2',w:0.8,x:2.0,y:0.8,dx:1.2,dy:0.8},{id:'p4',c:'c2',w:1.3,x:2.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p3',c:'c2',w:1.0,x:3.2,y:1.2,dx:0.8,dy:1.2},{id:'p5',c:'c2',w:1.5,x:3.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p7',c:'c3',w:1.5,x:4.0,y:1.2,dx:0.8,dy:1.2},{id:'p17',c:'c3',w:0.5,x:4.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p8',c:'c3',w:1.5,x:4.8,y:1.6,dx:1.2,dy:0.8},{id:'p19',c:'c3',w:0.85,x:4.8,y:0.8,dx:1.2,dy:0.8},{id:'p16',c:'c3',w:0.4,x:4.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p12',c:'c4',w:1.6,x:6.0,y:1.2,dx:0.8,dy:1.2},{id:'p11',c:'c4',w:1.4,x:6.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p9',c:'c4',w:1.4,x:6.8,y:1.6,dx:1.2,dy:0.8},{id:'p10',c:'c4',w:1.8,x:6.8,y:0.8,dx:1.2,dy:0.8},{id:'p13',c:'c4',w:1.8,x:6.8,y:0.0,dx:1.2,dy:0.8}
+    ],
+    cushions: [[], [], [], []]
+  },
+  fig12b: {
+    route: ['0 (Depot)', 'c4', 'c3', 'c2'],
+    bars: [8.0, 6.0, 4.0, 2.0],
+    pallets: [
+      {id:'p0',c:'c1',w:1.4,x:0.0,y:1.2,dx:0.8,dy:1.2},{id:'p15',c:'c1',w:1.6,x:0.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p14',c:'c1',w:1.9,x:0.8,y:1.6,dx:1.2,dy:0.8},{id:'p1',c:'c1',w:2.0,x:0.8,y:0.8,dx:1.2,dy:0.8},{id:'p18',c:'c1',w:1.45,x:0.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p3',c:'c2',w:1.0,x:2.0,y:1.6,dx:1.2,dy:0.8},{id:'p6',c:'c2',w:0.7,x:2.0,y:0.8,dx:1.2,dy:0.8},{id:'p2',c:'c2',w:0.8,x:2.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p4',c:'c2',w:1.3,x:3.2,y:1.2,dx:0.8,dy:1.2},{id:'p5',c:'c2',w:1.5,x:3.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p17',c:'c3',w:0.5,x:4.0,y:1.2,dx:0.8,dy:1.2},{id:'p19',c:'c3',w:0.85,x:4.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p16',c:'c3',w:0.4,x:4.8,y:1.6,dx:1.2,dy:0.8},{id:'p7',c:'c3',w:1.5,x:4.8,y:0.8,dx:1.2,dy:0.8},{id:'p8',c:'c3',w:1.5,x:4.8,y:0.0,dx:1.2,dy:0.8},
+      {id:'p10',c:'c4',w:1.8,x:6.0,y:1.2,dx:0.8,dy:1.2},{id:'p9',c:'c4',w:1.4,x:6.0,y:0.0,dx:0.8,dy:1.2},
+      {id:'p12',c:'c4',w:1.6,x:6.8,y:1.6,dx:1.2,dy:0.8},{id:'p13',c:'c4',w:1.8,x:6.8,y:0.8,dx:1.2,dy:0.8},{id:'p11',c:'c4',w:1.4,x:6.8,y:0.0,dx:1.2,dy:0.8}
+    ],
+    cushions: [[], [], [], []]
+  },
+  fig13b: {
+    route: ['0 (Depot)', 'c5', 'c3', 'c4', 'c2'],
+    bars: [7.2, 5.4, 4.0, 2.8, 2.2],
+    pallets: [
+      {id:'p2',c:'c1',w:2.4,x:0.0,y:0.0,dx:0.8,dy:1.2},{id:'p0',c:'c1',w:1.2,x:0.0,y:1.6,dx:0.8,dy:0.6},
+      {id:'p14',c:'c1',w:0.6,x:0.8,y:0.8,dx:0.6,dy:0.8},{id:'p15',c:'c1',w:0.6,x:0.8,y:0.0,dx:0.6,dy:0.8},
+      {id:'p3',c:'c1',w:2.4,x:1.4,y:1.2,dx:0.8,dy:1.2},{id:'p4',c:'c1',w:2.4,x:1.4,y:0.0,dx:0.8,dy:1.2},
+      {id:'p1',c:'c2',w:1.2,x:2.2,y:1.6,dx:0.6,dy:0.8},{id:'p6',c:'c2',w:0.5,x:2.2,y:0.8,dx:0.6,dy:0.8},{id:'p5',c:'c2',w:0.4,x:2.2,y:0.0,dx:0.6,dy:0.8},
+      {id:'p19',c:'c4',w:0.41,x:2.8,y:0.8,dx:0.6,dy:0.8},{id:'p9',c:'c4',w:0.6,x:3.4,y:1.6,dx:0.6,dy:0.8},{id:'p21',c:'c4',w:0.41,x:3.4,y:0.8,dx:0.6,dy:0.8},{id:'p17',c:'c4',w:0.41,x:3.4,y:0.0,dx:0.6,dy:0.8},
+      {id:'p7',c:'c3',w:0.6,x:4.0,y:1.6,dx:0.8,dy:0.6},{id:'p22',c:'c3',w:0.6,x:4.8,y:1.6,dx:0.6,dy:0.8},
+      {id:'p16',c:'c3',w:0.6,x:4.2,y:0.8,dx:0.6,dy:0.8},{id:'p18',c:'c3',w:0.6,x:4.8,y:0.8,dx:0.6,dy:0.8},
+      {id:'p20',c:'c3',w:0.6,x:4.2,y:0.0,dx:0.6,dy:0.8},{id:'p8',c:'c3',w:0.6,x:4.8,y:0.0,dx:0.6,dy:0.8},
+      {id:'p23',c:'c5',w:1.4,x:5.8,y:1.4,dx:1.2,dy:1.0},{id:'p12',c:'c5',w:0.41,x:6.0,y:0.6,dx:0.8,dy:0.8},
+      {id:'p11',c:'c5',w:0.6,x:5.4,y:0.0,dx:0.6,dy:0.8},{id:'p10',c:'c5',w:0.6,x:6.0,y:0.0,dx:0.6,dy:0.6},{id:'p13',c:'c5',w:0.6,x:6.6,y:0.0,dx:0.6,dy:0.6}
+    ],
+    cushions: [
+      [{x:0.0,y:1.2,dx:0.8,dy:0.4},{x:0.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:0.0,dx:0.6,dy:0.8},{x:5.4,y:0.8,dx:0.6,dy:0.6}],
+      [{x:0.0,y:1.2,dx:0.8,dy:0.4},{x:0.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:0.0,dx:0.6,dy:0.8}],
+      [{x:0.0,y:1.2,dx:0.8,dy:0.4},{x:0.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:1.6,dx:0.6,dy:0.8},{x:2.8,y:0.0,dx:0.6,dy:0.8}],
+      [{x:0.0,y:1.2,dx:0.8,dy:0.4},{x:0.8,y:1.6,dx:0.6,dy:0.8}],
+      [{x:0.0,y:1.2,dx:0.8,dy:0.4},{x:0.8,y:1.6,dx:0.6,dy:0.8}]
+    ]
+  },
+  fig14a: {
+    route: ['0 (Depot)', 'c3', 'c2', 'c4'],
+    bars: [8.8, 8.4, 8.4, 3.6],
+    pallets: [
+      {id:'p6',c:'c2',w:0.5,x:0.0,y:1.6,dx:1.2,dy:0.8},{id:'p18',c:'c1',w:2.4,x:0.0,y:0.8,dx:1.2,dy:0.8},{id:'p15',c:'c1',w:2.4,x:0.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p2',c:'c2',w:0.5,x:1.2,y:1.2,dx:0.8,dy:1.2},{id:'p5',c:'c2',w:0.5,x:2.0,y:1.2,dx:0.8,dy:1.2},{id:'p4',c:'c2',w:0.5,x:2.8,y:1.2,dx:0.8,dy:1.2},{id:'p3',c:'c2',w:0.5,x:3.6,y:1.2,dx:0.8,dy:1.2},
+      {id:'p0',c:'c1',w:2.4,x:1.2,y:0.0,dx:0.8,dy:1.2},{id:'p1',c:'c1',w:2.4,x:2.0,y:0.0,dx:0.8,dy:1.2},{id:'p14',c:'c1',w:2.4,x:2.8,y:0.0,dx:0.8,dy:1.2},
+      {id:'p17',c:'c3',w:0.5,x:4.4,y:1.2,dx:0.8,dy:1.2},{id:'p8',c:'c3',w:0.5,x:5.2,y:1.2,dx:0.8,dy:1.2},{id:'p19',c:'c3',w:0.5,x:6.0,y:1.6,dx:1.2,dy:0.8},{id:'p7',c:'c3',w:0.5,x:7.2,y:1.2,dx:0.8,dy:1.2},{id:'p16',c:'c3',w:0.5,x:8.0,y:1.2,dx:0.8,dy:1.2},
+      {id:'p11',c:'c4',w:2.4,x:4.4,y:0.0,dx:0.8,dy:1.2},{id:'p13',c:'c4',w:2.4,x:5.2,y:0.0,dx:0.8,dy:1.2},{id:'p10',c:'c4',w:2.4,x:6.0,y:0.0,dx:0.8,dy:1.2},{id:'p12',c:'c4',w:2.4,x:6.8,y:0.0,dx:0.8,dy:1.2},{id:'p9',c:'c4',w:2.4,x:7.6,y:0.0,dx:0.8,dy:1.2}
+    ],
+    cushions: [
+      [{x:3.6,y:0.0,dx:0.8,dy:1.2},{x:6.0,y:1.2,dx:1.2,dy:0.4},{x:8.4,y:0.0,dx:0.4,dy:1.2}],
+      [{x:3.6,y:0.0,dx:0.8,dy:1.2},{x:4.4,y:1.2,dx:4.0,dy:1.2}],
+      [{x:0.0,y:1.2,dx:4.4,dy:1.2},{x:3.6,y:0.0,dx:0.8,dy:1.2},{x:4.4,y:1.2,dx:4.0,dy:1.2}],
+      []
+    ]
+  },
+  fig14b: {
+    route: ['0 (Depot)', 'c3', 'c2', 'c4'],
+    bars: [8.0, 6.4, 6.4, 4.0],
+    pallets: [
+      {id:'p2',c:'c2',w:0.5,x:0.0,y:1.6,dx:1.2,dy:0.8},{id:'p6',c:'c2',w:0.5,x:0.0,y:0.8,dx:1.2,dy:0.8},{id:'p4',c:'c2',w:0.5,x:0.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p5',c:'c2',w:0.5,x:1.2,y:1.6,dx:1.2,dy:0.8},{id:'p14',c:'c1',w:2.4,x:1.2,y:0.8,dx:1.2,dy:0.8},{id:'p7',c:'c3',w:0.5,x:1.2,y:0.0,dx:1.2,dy:0.8},
+      {id:'p18',c:'c1',w:2.4,x:2.4,y:1.2,dx:0.8,dy:1.2},{id:'p1',c:'c1',w:2.4,x:2.4,y:0.0,dx:0.8,dy:1.2},
+      {id:'p15',c:'c1',w:2.4,x:3.2,y:1.2,dx:0.8,dy:1.2},{id:'p0',c:'c1',w:2.4,x:3.2,y:0.0,dx:0.8,dy:1.2},
+      {id:'p9',c:'c4',w:2.4,x:4.0,y:1.6,dx:1.2,dy:0.8},{id:'p3',c:'c2',w:0.5,x:4.0,y:0.8,dx:1.2,dy:0.8},{id:'p12',c:'c4',w:2.4,x:4.0,y:0.0,dx:1.2,dy:0.8},
+      {id:'p11',c:'c4',w:2.4,x:5.2,y:1.6,dx:1.2,dy:0.8},{id:'p13',c:'c4',w:2.4,x:5.2,y:0.8,dx:1.2,dy:0.8},{id:'p10',c:'c4',w:2.4,x:5.2,y:0.0,dx:1.2,dy:0.8},
+      {id:'p16',c:'c3',w:0.5,x:6.4,y:1.2,dx:0.8,dy:1.2},{id:'p8',c:'c3',w:0.5,x:6.4,y:0.0,dx:0.8,dy:1.2},
+      {id:'p19',c:'c3',w:0.5,x:7.2,y:1.2,dx:0.8,dy:1.2},{id:'p17',c:'c3',w:0.5,x:7.2,y:0.0,dx:0.8,dy:1.2}
+    ],
+    cushions: [[], [], [], []]
+  }
+};
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let yaw = -0.38, tilt = 0.78, zoom = 82;
+let targetYaw = yaw, targetTilt = tilt, targetZoom = zoom;
+let dragging = false, lastX = 0, lastY = 0, mouseX = -1, mouseY = -1;
+let hitBoxes = [], playTimer = null, animPhase = 0;
+
+function project(x, y, z) {
+  const cx = x - L_MAX / 2, cy = y - S_MAX / 2, cz = z;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const x1 = cx * cosY - cy * sinY;
+  const y1 = cx * sinY + cy * cosY;
+
+  const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+  const screenY = y1 * cosT + cz * sinT;
+  const depth = cz * cosT - y1 * sinT;
+
+  const dist = 24;
+  const scale = (zoom * dist) / (dist - depth);
+  return { px: canvas.width / 2 + x1 * scale, py: canvas.height / 2 - screenY * scale, depth };
+}
+
+function drawPoly(pts, fill, stroke, lw = 1) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].px, pts[0].py);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+
+function drawWheel(wx, wy, wz, radius) {
+  const pts = [];
+  for (let a = 0; a < 20; a++) {
+    const ang = (a / 20) * Math.PI * 2;
+    pts.push(project(wx + Math.cos(ang) * radius, wy, wz + Math.sin(ang) * radius));
+  }
+  drawPoly(pts, '#1e293b', '#64748b', 2);
+  const hub = [];
+  for (let a = 0; a < 12; a++) {
+    const ang = (a / 12) * Math.PI * 2;
+    hub.push(project(wx + Math.cos(ang) * radius * 0.45, wy, wz + Math.sin(ang) * radius * 0.45));
+  }
+  drawPoly(hub, '#475569', '#94a3b8', 1);
+}
+
+function drawTrailerHardware(cgl) {
+  // Chassis beam beneath floor
+  const ch = [project(-0.3, 0.3, -0.18), project(9.1, 0.3, -0.18), project(9.1, 2.1, -0.18), project(-0.3, 2.1, -0.18)];
+  drawPoly(ch, 'rgba(30, 41, 59, 0.7)', '#475569', 1.2);
+
+  // Coupling / Kingpin at x = D1 (1.0m)
+  const kpTop = project(D1, S_MAX / 2, -0.05), kpBot = project(D1, S_MAX / 2, -0.45);
+  ctx.beginPath(); ctx.moveTo(kpTop.px, kpTop.py); ctx.lineTo(kpBot.px, kpBot.py);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5; ctx.stroke();
+  const kpLbl = project(D1, S_MAX / 2, -0.62);
+  ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('COUPLING (D1=1m)', kpLbl.px, kpLbl.py);
+
+  // Tri-axle rear bogie centered at D1 + D2 = 6.5m
+  const axleCenter = D1 + D2;
+  [-0.95, 0, 0.95].forEach(offset => {
+    drawWheel(axleCenter + offset, -0.08, -0.48, 0.42);
+    drawWheel(axleCenter + offset, S_MAX + 0.08, -0.48, 0.42);
+  });
+  const axLbl = project(axleCenter, S_MAX / 2, -0.95);
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('REAR AXLES (6.5m)', axLbl.px, axLbl.py);
+
+  // Center of Gravity (CGL) indicator pin
+  if (cgl > 0) {
+    const cgBot = project(cgl, S_MAX / 2, 0.02), cgTop = project(cgl, S_MAX / 2, 2.15);
+    ctx.save(); ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(cgBot.px, cgBot.py); ctx.lineTo(cgTop.px, cgTop.py);
+    ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath(); ctx.arc(cgTop.px, cgTop.py, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#a855f7'; ctx.fill();
+    ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('CGL ' + cgl.toFixed(2) + 'm', cgTop.px, cgTop.py - 10);
+  }
+}
+
+function drawCuboid(x, y, z, dx, dy, dz, palette, labelText, isCushion, meta) {
+  const p = [
+    project(x, y, z), project(x + dx, y, z), project(x + dx, y + dy, z), project(x, y + dy, z),
+    project(x, y, z + dz), project(x + dx, y, z + dz), project(x + dx, y + dy, z + dz), project(x, y + dy, z + dz)
+  ];
+
+  // Wooden pallet skid base for real pallets
+  if (!isCushion) {
+    const baseH = 0.11;
+    const bp = [
+      p[0], p[1], p[2], p[3],
+      project(x, y, z + baseH), project(x + dx, y, z + baseH), project(x + dx, y + dy, z + baseH), project(x, y + dy, z + baseH)
+    ];
+    const bFaces = [
+      { idx: [0,1,5,4], c: '#78350f' }, { idx: [2,3,7,6], c: '#78350f' },
+      { idx: [1,2,6,5], c: '#92400e' }, { idx: [3,0,4,7], c: '#92400e' }
+    ];
+    bFaces.forEach(f => f.d = f.idx.reduce((s, i) => s + bp[i].depth, 0) / 4);
+    bFaces.sort((a, b) => a.d - b.d);
+    bFaces.slice(2).forEach(f => drawPoly(f.idx.map(i => bp[i]), f.c, '#451a03', 1));
+  }
+
+  const zStart = isCushion ? z : z + 0.11;
+  const cp = [
+    project(x, y, zStart), project(x + dx, y, zStart), project(x + dx, y + dy, zStart), project(x, y + dy, zStart),
+    p[4], p[5], p[6], p[7]
+  ];
+
+  const faces = [
+    { idx: [0, 1, 5, 4], color: palette.front },
+    { idx: [2, 3, 7, 6], color: palette.front },
+    { idx: [1, 2, 6, 5], color: palette.side },
+    { idx: [3, 0, 4, 7], color: palette.side },
+    { idx: [4, 5, 6, 7], color: palette.top }
+  ];
+
+  faces.forEach(f => f.avgDepth = f.idx.reduce((sum, i) => sum + cp[i].depth, 0) / 4);
+  faces.sort((a, b) => a.avgDepth - b.avgDepth);
+
+  const strokeColor = isCushion ? 'rgba(56, 189, 248, 0.9)' : 'rgba(15, 23, 42, 0.85)';
+  faces.slice(2).forEach(f => {
+    drawPoly(f.idx.map(i => cp[i]), f.color, strokeColor, isCushion ? 1.2 : 1.3);
+  });
+
+  if (meta) {
+    const topQuad = [cp[4], cp[5], cp[6], cp[7]];
+    hitBoxes.push({ quad: topQuad, meta });
+  }
+
+  if (labelText) {
+    const center = project(x + dx / 2, y + dy / 2, z + dz);
+    ctx.fillStyle = palette.text || '#0f172a';
+    ctx.font = 'bold 10.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, center.px, center.py);
+  }
+}
+
+function pointInQuad(px, py, q) {
+  let inside = false;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    const xi = q[i].px, yi = q[i].py, xj = q[j].px, yj = q[j].py;
+    const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function render() {
+  yaw += (targetYaw - yaw) * 0.18;
+  tilt += (targetTilt - tilt) * 0.18;
+  zoom += (targetZoom - zoom) * 0.18;
+  animPhase += 0.05;
+
+  canvas.width = canvas.parentElement.clientWidth;
+  canvas.height = canvas.parentElement.clientHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hitBoxes = [];
+
+  const figKey = document.getElementById('figSelect').value;
+  const stepIdx = parseInt(document.getElementById('stepSelect').value, 10);
+  const data = FIGURES[figKey];
+  const delivered = new Set(data.route.slice(1, stepIdx + 1));
+
+  let totalW = 0, momentX = 0;
+  const renderList = [];
+
+  data.pallets.forEach(p => {
+    if (delivered.has(p.c)) return;
+    const h = 0.48 + (p.w / 2.4) * 1.15;
+    const cx = p.x + p.dx / 2, cy = p.y + p.dy / 2;
+    renderList.push({ type: 'pallet', depth: project(cx, cy, h / 2).depth, item: p, h });
+    totalW += p.w;
+    momentX += p.w * cx;
+  });
+
+  (data.cushions[stepIdx] || []).forEach(c => {
+    renderList.push({ type: 'cushion', depth: project(c.x + c.dx / 2, c.y + c.dy / 2, 0.55).depth, item: c, h: 1.05 });
+  });
+
+  const cgl = totalW > 0 ? momentX / totalW : 0;
+  drawTrailerHardware(cgl);
+
+  // Container floor with 0.2m discretization grid
+  const floorPts = [project(0, 0, 0), project(L_MAX, 0, 0), project(L_MAX, S_MAX, 0), project(0, S_MAX, 0)];
+  drawPoly(floorPts, 'rgba(30, 41, 59, 0.85)', '#64748b', 2);
+
+  for (let gx = 0.2; gx < L_MAX; gx += 0.2) {
+    const isMeter = Math.abs(Math.round(gx) - gx) < 0.01;
+    const a = project(gx, 0, 0), b = project(gx, S_MAX, 0);
+    ctx.beginPath(); ctx.moveTo(a.px, a.py); ctx.lineTo(b.px, b.py);
+    ctx.strokeStyle = isMeter ? 'rgba(148, 163, 184, 0.35)' : 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = isMeter ? 1.2 : 0.7; ctx.stroke();
+  }
+  for (let gy = 0.4; gy < S_MAX; gy += 0.4) {
+    const a = project(0, gy, 0), b = project(L_MAX, gy, 0);
+    ctx.beginPath(); ctx.moveTo(a.px, a.py); ctx.lineTo(b.px, b.py);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)'; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+
+  renderList.sort((a, b) => a.depth - b.depth);
+
+  renderList.forEach(obj => {
+    const it = obj.item;
+    if (obj.type === 'pallet') {
+      const orient = it.dx > it.dy ? 'L-ways' : 'S-ways';
+      drawCuboid(it.x + 0.015, it.y + 0.015, 0, it.dx - 0.03, it.dy - 0.03, obj.h, COLORS[it.c], it.id + ' (' + it.w + 't)', false, {
+        title: `Pallet ${it.id} (${it.c})`,
+        detail: `Weight: <b>${it.w} t</b> &bull; ${orient} (${it.dx}m &times; ${it.dy}m)<br/>Grid Pos: RL=${it.x.toFixed(1)}m, RS=${it.y.toFixed(1)}m`
+      });
+    } else {
+      const pulse = 0.38 + Math.sin(animPhase) * 0.08;
+      const cPal = { top: `rgba(56,189,248,${pulse + 0.1})`, side: `rgba(14,165,233,${pulse})`, front: `rgba(2,132,199,${pulse})`, text: '#e0f2fe' };
+      drawCuboid(it.x + 0.01, it.y + 0.01, 0, it.dx - 0.02, it.dy - 0.02, obj.h, cPal, 'Air Cushion', true, {
+        title: 'Inflatable Air Cushion',
+        detail: `Fills void (${it.dx.toFixed(1)}m &times; ${it.dy.toFixed(1)}m) to prevent sliding/tilting`
+      });
+    }
+  });
+
+  // Blocking Bar with mounting brackets
+  const barX = data.bars[stepIdx];
+  const b1 = project(barX, 0, 0.85), b2 = project(barX, S_MAX, 0.85);
+  ctx.beginPath(); ctx.moveTo(b1.px, b1.py); ctx.lineTo(b2.px, b2.py);
+  ctx.strokeStyle = '#10b981'; ctx.lineWidth = 7; ctx.stroke();
+  [b1, b2].forEach(pt => {
+    ctx.beginPath(); ctx.arc(pt.px, pt.py, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#059669'; ctx.fill(); ctx.strokeStyle = '#a7f3d0'; ctx.lineWidth = 1.5; ctx.stroke();
+  });
+
+  if (tilt > 0.05) {
+    const topPts = [project(0, 0, H_MAX), project(L_MAX, 0, H_MAX), project(L_MAX, S_MAX, H_MAX), project(0, S_MAX, H_MAX)];
+    drawPoly(topPts, null, 'rgba(148, 163, 184, 0.35)', 1.2);
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.moveTo(floorPts[i].px, floorPts[i].py); ctx.lineTo(topPts[i].px, topPts[i].py);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+
+  const frontLbl = project(-0.45, S_MAX / 2, 0);
+  const rearLbl = project(L_MAX + 0.5, S_MAX / 2, 0);
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('FRONT WALL', frontLbl.px, frontLbl.py);
+  ctx.fillText('REAR DOOR', rearLbl.px, rearLbl.py);
+
+  const f2 = totalW > 0 ? ((cgl - D1) / D2) * totalW : 0;
+  const f1 = totalW - f2;
+  const f1Pct = Math.min(100, Math.max(0, (f1 / F1_MAX) * 100));
+  const f2Pct = Math.min(100, Math.max(0, (f2 / F2_MAX) * 100));
+
+  document.getElementById('metricsBox').innerHTML = `
+    <div class="metric"><span>Cargo Weight (W):</span><strong>${totalW.toFixed(2)} t</strong></div>
+    <div class="metric"><span>Center of Gravity (CGL):</span><strong>${cgl.toFixed(2)} m</strong></div>
+    <div class="metric"><span>Blocking Bar (&vartheta;):</span><strong>${barX.toFixed(1)} m</strong></div>
+    <div class="metric"><span>Coupling f&sup1; (&le;12.8t):</span><span class="${f1 > F1_MAX ? 'warn' : 'ok'}">${f1.toFixed(2)} t</span></div>
+    <div class="bar-bg"><div class="bar-fill" style="width:${f1Pct}%;background:${f1 > F1_MAX ? '#f87171' : '#4ade80'}"></div></div>
+    <div class="metric"><span>Rear Axles f&sup2; (&le;21.0t):</span><span class="${f2 > F2_MAX ? 'warn' : 'ok'}">${f2.toFixed(2)} t</span></div>
+    <div class="bar-bg" style="margin-bottom:0"><div class="bar-fill" style="width:${f2Pct}%;background:${f2 > F2_MAX ? '#f87171' : '#4ade80'}"></div></div>
+  `;
+
+  // Hover tooltip check
+  let hovered = null;
+  for (let i = hitBoxes.length - 1; i >= 0; i--) {
+    if (pointInQuad(mouseX, mouseY, hitBoxes[i].quad)) { hovered = hitBoxes[i].meta; break; }
+  }
+  if (hovered && !dragging) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (mouseX + 14) + 'px';
+    tooltip.style.top = (mouseY + 14) + 'px';
+    tooltip.innerHTML = `<strong style="color:#38bdf8">${hovered.title}</strong><br/>${hovered.detail}`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+
+  requestAnimationFrame(render);
+}
+
+function populateSteps() {
+  const figKey = document.getElementById('figSelect').value;
+  const stepSelect = document.getElementById('stepSelect');
+  const route = FIGURES[figKey].route;
+  stepSelect.innerHTML = '';
+  route.forEach((stop, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = idx === 0 ? 'Step 0: Depart Depot' : `Step ${idx}: After Unloading ${stop}`;
+    stepSelect.appendChild(opt);
+  });
+  document.getElementById('routePill').innerHTML = `<strong>Visit Order:</strong> ${route.slice(1).join(' &rarr; ')} &rarr; c1`;
+}
+
+document.getElementById('figSelect').addEventListener('change', () => { stopPlay(); populateSteps(); });
+document.getElementById('stepSelect').addEventListener('change', stopPlay);
+
+document.getElementById('btnIso').addEventListener('click', () => { targetYaw = -0.38; targetTilt = 0.78; targetZoom = 82; });
+document.getElementById('btnTop').addEventListener('click', () => { targetYaw = 0; targetTilt = 0; targetZoom = 92; });
+document.getElementById('btnSide').addEventListener('click', () => { targetYaw = 0; targetTilt = Math.PI / 2; targetZoom = 88; });
+
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; document.getElementById('btnPlay').innerHTML = '&#9654; Play Route'; }
+}
+
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (playTimer) { stopPlay(); return; }
+  const sel = document.getElementById('stepSelect');
+  document.getElementById('btnPlay').innerHTML = '&#9724; Stop';
+  playTimer = setInterval(() => {
+    sel.value = (parseInt(sel.value, 10) + 1) % sel.options.length;
+  }, 1600);
+});
+
+canvas.addEventListener('mousedown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.clientX - rect.left;
+  mouseY = e.clientY - rect.top;
+  if (!dragging) return;
+  targetYaw += (e.clientX - lastX) * 0.008;
+  targetTilt = Math.max(0.0, Math.min(Math.PI / 2, targetTilt + (e.clientY - lastY) * 0.008));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  targetZoom = Math.max(45, Math.min(180, targetZoom - e.deltaY * 0.05));
+}, { passive: false });
+
+populateSteps();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
